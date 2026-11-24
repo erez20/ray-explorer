@@ -1,0 +1,1 @@
+enum AppActivity { foreground, background }

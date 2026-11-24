@@ -2,9 +2,9 @@ import 'package:injectable/injectable.dart';
 
 @module
 abstract class MapModule {
-  @Named('mapTileUrl')
-  String get mapTileUrl => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  @Named('mapStyleAsset')
+  String get mapStyleAsset => 'assets/maps/osm_vector.json';
 
   @Named('mapUserAgent')
-  String get mapUserAgent => 'com.maptorch.map_torch';
+  String get mapUserAgent => 'com.rayexplorer.app';
 }

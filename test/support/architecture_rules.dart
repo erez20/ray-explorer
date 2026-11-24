@@ -2,7 +2,12 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
-List<String> architectureViolations({required Map<String, String> sources}) {
+List<String> architectureViolations({
+  required Map<String, String> sources,
+  // Only reviewed, signal-only cubits may bypass renderable-state rules.
+  // This app currently has none.
+  Set<String> signalStatePaths = const {},
+}) {
   final failures = <String>[];
   const roots = {'main', 'core', 'domain', 'data', 'ui'};
   const layers = {
@@ -12,6 +17,7 @@ List<String> architectureViolations({required Map<String, String> sources}) {
     'ui': {'ui', 'domain', 'core'},
   };
   final dialogConsumers = <String, Set<String>>{};
+  final uiDependencies = <String, Set<String>>{};
 
   for (final entry in sources.entries) {
     final path = entry.key;
@@ -60,8 +66,8 @@ List<String> architectureViolations({required Map<String, String> sources}) {
         failures.add('$path: Flutter dependency in pure Dart layer');
       }
       String? target;
-      if (uri.startsWith('package:map_torch/')) {
-        target = uri.substring('package:map_torch/'.length);
+      if (uri.startsWith('package:ray_explorer/')) {
+        target = uri.substring('package:ray_explorer/'.length);
         if (!generated && _directory(path: target) == _directory(path: path)) {
           failures.add('$path: same-directory imports must be bare filenames');
         }
@@ -72,6 +78,7 @@ List<String> architectureViolations({required Map<String, String> sources}) {
         }
       }
       if (target == null) continue;
+      uiDependencies.putIfAbsent(path, () => {}).add(target);
       final allowed = layers[layer];
       if (allowed != null && !allowed.contains(target.split('/').first)) {
         failures.add('$path: forbidden dependency on $target');
@@ -81,7 +88,32 @@ List<String> architectureViolations({required Map<String, String> sources}) {
         dialogConsumers.putIfAbsent(target.split('/')[2], () => {}).add(screen);
       }
     }
-    if (!generated) unit.accept(_RulesVisitor(path: path, failures: failures));
+    if (!generated) {
+      unit.accept(
+        _RulesVisitor(
+          path: path,
+          failures: failures,
+          isSignalState: signalStatePaths.contains(path),
+        ),
+      );
+    }
+  }
+  for (final path in sources.keys.where(
+    (path) => path.startsWith('ui/widgets/'),
+  )) {
+    final pending = <String>[...uiDependencies[path] ?? <String>{}];
+    final visited = <String>{};
+    while (pending.isNotEmpty) {
+      final dependency = pending.removeLast();
+      if (!visited.add(dependency)) continue;
+      if (dependency.startsWith('ui/screens/')) {
+        failures.add(
+          '$path: reusable widgets must not depend on screen code ($dependency)',
+        );
+        break;
+      }
+      pending.addAll(uiDependencies[dependency] ?? <String>{});
+    }
   }
   for (final path in sources.keys.where(
     (path) => path.startsWith('ui/dialogs/') && path.endsWith('_dialog.dart'),
@@ -89,6 +121,29 @@ List<String> architectureViolations({required Map<String, String> sources}) {
     final dialog = path.split('/')[2];
     if ((dialogConsumers[dialog]?.length ?? 0) < 2) {
       failures.add('$path: reusable dialog requires two consuming screens');
+    }
+  }
+  for (final model in sources.keys.where(
+    (path) => path.startsWith('ui/ui_models/') && path.endsWith('_ui.dart'),
+  )) {
+    final consumers = <String>{};
+    for (final screen in sources.keys.where(
+      (path) => path.startsWith('ui/screens/'),
+    )) {
+      final pending = <String>[...uiDependencies[screen] ?? <String>{}];
+      final visited = <String>{};
+      while (pending.isNotEmpty) {
+        final dependency = pending.removeLast();
+        if (!visited.add(dependency)) continue;
+        if (dependency == model) {
+          consumers.add(_screenScope(path: screen));
+          break;
+        }
+        pending.addAll(uiDependencies[dependency] ?? <String>{});
+      }
+    }
+    if (consumers.length < 2) {
+      failures.add('$model: top-level UI models require two consuming screens');
     }
   }
   return failures;
@@ -108,8 +163,97 @@ String _screenScope({required String path}) {
 class _RulesVisitor extends RecursiveAstVisitor<void> {
   final String path;
   final List<String> failures;
+  final bool isSignalState;
 
-  _RulesVisitor({required this.path, required this.failures});
+  _RulesVisitor({
+    required this.path,
+    required this.failures,
+    required this.isSignalState,
+  });
+
+  @override
+  void visitClassDeclaration(ClassDeclaration node) {
+    final annotations = node.metadata
+        .map((annotation) => annotation.name.toSource().split('.').last)
+        .toSet();
+    const registrations = {
+      'injectable',
+      'Injectable',
+      'singleton',
+      'Singleton',
+      'lazySingleton',
+      'LazySingleton',
+    };
+    if (path.startsWith('ui/') &&
+        (path.endsWith('_cubit.dart') ||
+            path.endsWith('_ui.dart') ||
+            node.extendsClause?.superclass.toSource().endsWith('Widget') ==
+                true) &&
+        annotations.intersection(registrations).isNotEmpty) {
+      failures.add(
+        '$path: cubits, widgets and UI models must not be registered in DI',
+      );
+    }
+    if (path.startsWith('data/sources/') &&
+        !path.endsWith('/database.dart') &&
+        annotations.intersection({
+          'singleton',
+          'Singleton',
+          'lazySingleton',
+          'LazySingleton',
+        }).isNotEmpty) {
+      failures.add(
+        '$path: repository-owned sources must use factory registration',
+      );
+    }
+    final isState = path.endsWith('_state.dart');
+    if ((isState && !isSignalState) || path.endsWith('_ui.dart')) {
+      final members = node.body.members;
+      final methods = members.whereType<MethodDeclaration>();
+      if (node.extendsClause?.superclass.toSource() != 'Equatable' ||
+          !methods.any((method) => method.name.lexeme == 'props') ||
+          !methods.any((method) => method.name.lexeme == 'copyWith')) {
+        failures.add(
+          '$path: renderable states and UI models require Equatable, props and copyWith',
+        );
+      }
+      if (isState &&
+          !members.whereType<ConstructorDeclaration>().any(
+            (constructor) =>
+                constructor.name?.lexeme == 'init' &&
+                constructor.factoryKeyword != null,
+          )) {
+        failures.add(
+          '$path: renderable states require a factory init constructor',
+        );
+      }
+    }
+    super.visitClassDeclaration(node);
+  }
+
+  @override
+  void visitArgumentList(ArgumentList node) {
+    for (final argument in node.arguments) {
+      final expression = argument is NamedExpression
+          ? argument.expression
+          : argument;
+      final conversion = switch (expression) {
+        MethodInvocation(:final methodName) => {
+          'fromEntity',
+          'toEntity',
+        }.contains(methodName.name),
+        InstanceCreationExpression(:final constructorName) =>
+          constructorName.name?.name == 'fromEntity',
+        _ => false,
+      };
+      if (conversion && path.startsWith('ui/')) {
+        failures.add(
+          '$path: assign entity conversion to a named local before passing it',
+        );
+      }
+    }
+    super.visitArgumentList(node);
+  }
 
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
@@ -157,6 +301,16 @@ class _RulesVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitFieldDeclaration(FieldDeclaration node) {
+    if (path.endsWith('_state.dart') &&
+        _hasEntity(text: node.fields.toSource())) {
+      failures.add('$path: state fields must use UI models, not entities');
+    }
+    if (path.endsWith('_cubit.dart') &&
+        RegExp(
+          r'\b(?:\w*Repo|\w*Source|Geolocator|Dio|RotationSensor)\b',
+        ).hasMatch(node.fields.type?.toSource() ?? '')) {
+      failures.add('$path: cubit dependencies must use domain use cases');
+    }
     if (path.endsWith('_cubit.dart') &&
         _hasEntity(text: node.fields.toSource()) &&
         node.fields.variables.any(

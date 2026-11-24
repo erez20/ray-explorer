@@ -1,5 +1,5 @@
 import 'package:injectable/injectable.dart';
-import 'package:map_torch/core/di/di.dart';
+import 'package:ray_explorer/core/di/di.dart';
 
 import 'injection.config.dart';
 

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="72" viewBox="0 0 36 72" fill="none">
+  <defs>
+    <linearGradient id="brass" x1="6" y1="0" x2="30" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#59320C"/>
+      <stop offset=".18" stop-color="#A66C1C"/>
+      <stop offset=".43" stop-color="#FFE7A2"/>
+      <stop offset=".55" stop-color="#E8B954"/>
+      <stop offset=".78" stop-color="#9B5D16"/>
+      <stop offset="1" stop-color="#4E2C0B"/>
+    </linearGradient>
+    <linearGradient id="light" x1="9" y1="2" x2="27" y2="38" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF2BE"/>
+      <stop offset=".5" stop-color="#E2AE4B"/>
+      <stop offset="1" stop-color="#79420F"/>
+    </linearGradient>
+  </defs>
+  <path d="M18 31V61" stroke="#42230C" stroke-width="7"/>
+  <path d="M18 31V61" stroke="url(#brass)" stroke-width="5"/>
+  <ellipse cx="18" cy="42" rx="5" ry="2.5" fill="url(#brass)" stroke="#5C350F" stroke-width=".7"/>
+  <ellipse cx="18" cy="58" rx="5" ry="2.5" fill="url(#brass)" stroke="#5C350F" stroke-width=".7"/>
+  <circle cx="18" cy="65" r="5" fill="url(#brass)" stroke="#55300D" stroke-width="1"/>
+  <path d="M18 2L30 37L18 31L6 37Z" fill="url(#light)" stroke="#59320C" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M18 3V31L7 36Z" fill="#FFF0B2" fill-opacity=".55"/>
+</svg>

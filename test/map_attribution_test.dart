@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:map_torch/ui/screens/map/widgets/map_attribution/map_attribution_widget.dart';
+import 'package:ray_explorer/ui/widgets/map_attribution/map_attribution_widget.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
@@ -18,7 +18,7 @@ void main() {
       const MaterialApp(home: Scaffold(body: MapAttributionWidget())),
     );
 
-    await tester.tap(find.text('© OpenStreetMap contributors'));
+    await tester.tap(find.text('© OpenStreetMap'));
     await tester.pump();
 
     expect(launcher.requestedUrl, 'https://www.openstreetmap.org/copyright');
@@ -37,7 +37,7 @@ void main() {
           const MaterialApp(home: Scaffold(body: MapAttributionWidget())),
         );
 
-        await tester.tap(find.text('© OpenStreetMap contributors'));
+        await tester.tap(find.text('© OpenStreetMap'));
         await tester.pumpAndSettle();
 
         expect(find.text('Could not open the credits page.'), findsOneWidget);

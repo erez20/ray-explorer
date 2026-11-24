@@ -1,1 +1,6 @@
 #include "Generated.xcconfig"
+// Xcode 27 requires a single simulator slice; arm64e hosts use the arm64 slice.
+RAY_EXPLORER_SIM_ARCH_arm64 = arm64
+RAY_EXPLORER_SIM_ARCH_arm64e = arm64
+RAY_EXPLORER_SIM_ARCH_x86_64 = x86_64
+ARCHS[sdk=iphonesimulator*] = $(RAY_EXPLORER_SIM_ARCH_$(NATIVE_ARCH_ACTUAL))
