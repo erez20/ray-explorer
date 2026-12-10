@@ -26,11 +26,13 @@ class _RayExplorerAppState extends State<RayExplorerApp> {
       title: 'RayExplorer',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
+        scaffoldBackgroundColor: AppColors.background,
       ),
       routerConfig: _router.config(),
       builder: (context, child) => ListenableBuilder(
         listenable: _router,
         builder: (context, _) => AppPermissionsBoundary(
+          navigatorKey: _router.navigatorKey,
           requiresLocation:
               _router.hasEntries &&
               _router.topRoute.meta[AppRouter.requiresLocationKey] == true,

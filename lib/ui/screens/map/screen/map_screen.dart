@@ -53,7 +53,7 @@ class MapScreen extends StatelessWidget {
               height: panelHeight,
               child: const ColoredBox(
                 key: ValueKey('control-background'),
-                color: AppColors.controlBackground,
+                color: AppColors.background,
                 child: SafeArea(
                   top: false,
                   minimum: EdgeInsets.fromLTRB(8, 0, 8, 8),

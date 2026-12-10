@@ -74,6 +74,22 @@ void main() {
     await disposeMap(tester: tester);
   });
 
+  testWidgets('App and instrument backgrounds match the shaded map land', (
+    tester,
+  ) async {
+    await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+
+    final scaffold = tester.element(find.byType(Scaffold));
+    final backing = tester.widget<ColoredBox>(
+      find.byKey(const ValueKey('control-background')),
+    );
+    expect(Theme.of(scaffold).scaffoldBackgroundColor, const Color(0xFF686664));
+    expect(backing.color, const Color(0xFF686664));
+
+    await disposeMap(tester: tester);
+  });
+
   for (final (size, scale) in [
     (const Size(320, 640), 2.0),
     (const Size(390, 844), 2.0),

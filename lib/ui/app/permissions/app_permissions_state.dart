@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'location_settings_effect.dart';
+
 enum AppLocationAccessStatus {
   checking,
   granted,
@@ -16,6 +18,7 @@ class AppPermissionsState extends Equatable {
   final bool approximate;
   final bool openingSettings;
   final bool settingsFailed;
+  final LocationSettingsEffect? effect;
 
   const AppPermissionsState({
     required this.status,
@@ -24,24 +27,21 @@ class AppPermissionsState extends Equatable {
     this.approximate = false,
     this.openingSettings = false,
     this.settingsFailed = false,
+    this.effect,
   });
 
   factory AppPermissionsState.init() =>
       const AppPermissionsState(status: AppLocationAccessStatus.checking);
 
   String? get message => switch (status) {
-    AppLocationAccessStatus.checking || AppLocationAccessStatus.granted => null,
-    AppLocationAccessStatus.denied =>
-      'Allow location access to show your position and direction.',
-    AppLocationAccessStatus.permanentlyDenied =>
+    AppLocationAccessStatus.permanentlyDenied when settingsFailed =>
       'Enable location access in app settings.',
     AppLocationAccessStatus.servicesDisabled =>
       'Turn on Location Services to show your position.',
     AppLocationAccessStatus.unavailable =>
       'Could not check location access. Please retry.',
+    _ => null,
   };
-
-  bool get canRequest => status == AppLocationAccessStatus.denied;
 
   AppPermissionsState copyWith({
     AppLocationAccessStatus? status,
@@ -50,6 +50,8 @@ class AppPermissionsState extends Equatable {
     bool? approximate,
     bool? openingSettings,
     bool? settingsFailed,
+    LocationSettingsEffect? effect,
+    bool clearEffect = false,
   }) => AppPermissionsState(
     status: status ?? this.status,
     foreground: foreground ?? this.foreground,
@@ -57,6 +59,7 @@ class AppPermissionsState extends Equatable {
     approximate: approximate ?? this.approximate,
     openingSettings: openingSettings ?? this.openingSettings,
     settingsFailed: settingsFailed ?? this.settingsFailed,
+    effect: clearEffect ? null : effect ?? this.effect,
   );
 
   @override
@@ -67,5 +70,6 @@ class AppPermissionsState extends Equatable {
     approximate,
     openingSettings,
     settingsFailed,
+    effect,
   ];
 }

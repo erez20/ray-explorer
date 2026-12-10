@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ray_explorer/data/repos/lifecycle_repo_impl.dart';
 import 'package:ray_explorer/data/repos/location_access_repo_impl.dart';
-import 'package:ray_explorer/domain/use_cases/lifecycle/watch_app_activity_use_case.dart';
+import 'package:ray_explorer/domain/entities/app_activity.dart';
 import 'package:ray_explorer/domain/entities/location_access_entity.dart';
+import 'package:ray_explorer/domain/use_cases/lifecycle/watch_app_activity_use_case.dart';
 import 'package:ray_explorer/domain/use_cases/location_access/check_location_access_use_case.dart';
 import 'package:ray_explorer/domain/use_cases/location_access/invalidate_location_access_use_case.dart';
 import 'package:ray_explorer/domain/use_cases/location_access/request_location_access_use_case.dart';
@@ -17,8 +20,12 @@ import 'support/permission_source.dart';
 import 'support/tracking_sources.dart';
 
 void main() {
+  final permanentlyDeniedAccess = deniedAccess.copyWith(
+    authorization: LocationAuthorization.permanentlyDenied,
+  );
   late TestPermissionSource source;
   late LocationAccessRepoImpl access;
+  late TestLifecycleSource activity;
   late LifecycleRepoImpl lifecycle;
   late AppPermissionsCubit cubit;
   int settingsOpened = 0;
@@ -28,7 +35,8 @@ void main() {
   setUp(() {
     source = TestPermissionSource()..access = deniedAccess;
     access = LocationAccessRepoImpl(source: source);
-    lifecycle = LifecycleRepoImpl(source: TestLifecycleSource());
+    activity = TestLifecycleSource();
+    lifecycle = LifecycleRepoImpl(source: activity);
     cubit = AppPermissionsCubit(
       watchAppActivity: WatchAppActivityUseCase(repo: lifecycle),
       checkLocationAccess: CheckLocationAccessUseCase(repo: access),
@@ -52,13 +60,16 @@ void main() {
     required bool requiredOnRoute,
     TargetPlatform platform = TargetPlatform.android,
   }) async {
+    final navigatorKey = GlobalKey<NavigatorState>();
     cubit.init();
     await tester.pumpWidget(
       BlocProvider.value(
         value: cubit,
         child: MaterialApp(
+          navigatorKey: navigatorKey,
           theme: ThemeData(platform: platform),
           builder: (context, child) => AppPermissionsBoundary(
+            navigatorKey: navigatorKey,
             requiresLocation: requiredOnRoute,
             onOpenAppSettings: () async {
               settingsOpened++;
@@ -92,28 +103,69 @@ void main() {
   }
 
   testWidgets(
-    'Denial has a direct Settings action and does not block content or dialogs',
+    'Android can prompt again after a denial and offers Settings after permanent denial',
     (tester) async {
+      final firstRequest = Completer<LocationAccessEntity>();
+      final secondRequest = Completer<LocationAccessEntity>();
+      source.pendingRequest = firstRequest;
       await show(tester, requiredOnRoute: true);
-      expect(find.text('Allow location'), findsOneWidget);
-      await tester.tap(find.text('Open App Settings'));
+      expect(source.requests, 1);
+      expect(find.byType(LocationAccessNoticeWidget), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      activity.events.add(AppActivity.background);
+      await tester.pump();
+      source.pendingRequest = secondRequest;
+      firstRequest.complete(deniedAccess);
+      await tester.pumpAndSettle();
+      activity.events.add(AppActivity.foreground);
+      await tester.pumpAndSettle();
+
+      expect(source.requests, 2);
+      expect(find.byType(AlertDialog), findsNothing);
+
+      source.access = permanentlyDeniedAccess;
+      secondRequest.complete(permanentlyDeniedAccess);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.textContaining('Permissions → Location'), findsOneWidget);
+      expect(settingsOpened, 0);
+      await tester.tap(find.text('Go to Settings'));
       await tester.pumpAndSettle();
       expect(settingsOpened, 1);
-      await tester.tap(find.text('Open help'));
+      expect(locationSettingsOpened, 0);
+
+      activity.events.add(AppActivity.background);
+      await tester.pump();
+      source.access = grantedAccess;
+      activity.events.add(AppActivity.foreground);
       await tester.pumpAndSettle();
-      expect(find.text('Help dialog'), findsOneWidget);
-      // The root notice is still painted and tappable above the dialog's barrier.
-      await tester.tap(find.text('Open App Settings'));
-      await tester.pumpAndSettle();
-      expect(settingsOpened, 2);
+      expect(source.requests, 2);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(LocationAccessNoticeWidget), findsNothing);
     },
   );
+
+  testWidgets('Repeated requestable denials leave a manual retry on Android', (
+    tester,
+  ) async {
+    await show(tester, requiredOnRoute: true);
+    expect(source.requests, 2);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    source.access = grantedAccess;
+    await tester.tap(find.text('Allow location'));
+    await tester.pumpAndSettle();
+    expect(source.requests, 3);
+    expect(settingsOpened, 0);
+    expect(find.byType(LocationAccessNoticeWidget), findsNothing);
+  });
 
   testWidgets(
     'A second screen without location requirements remains unobstructed',
     (tester) async {
       await show(tester, requiredOnRoute: false);
       expect(find.byType(LocationAccessNoticeWidget), findsNothing);
+      expect(source.requests, 0);
       expect(find.text('Open help'), findsOneWidget);
     },
   );
@@ -124,35 +176,68 @@ void main() {
       (tester) async {
         openResult = false;
         throwOnOpen = throws;
+        source.access = permanentlyDeniedAccess;
         await show(tester, requiredOnRoute: true);
-        await tester.tap(find.text('Open App Settings'));
+        await tester.tap(find.text('Go to Settings'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Could not open Settings'), findsOneWidget);
       },
     );
   }
 
-  testWidgets('Granting access hides the shared notice', (tester) async {
+  testWidgets('Granting the native request leaves the map unobstructed', (
+    tester,
+  ) async {
+    final request = Completer<LocationAccessEntity>();
+    source.pendingRequest = request;
     await show(tester, requiredOnRoute: true);
-    source.access = grantedAccess;
-    await tester.tap(find.text('Allow location'));
-    await tester.pumpAndSettle();
     expect(source.requests, 1);
+    request.complete(grantedAccess);
+    await tester.pumpAndSettle();
     expect(find.byType(LocationAccessNoticeWidget), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
   });
 
   testWidgets(
-    'Permanent denial offers Settings without another permission request',
+    'A permanent denial from the native request offers Settings after resume',
     (tester) async {
-      source.access = deniedAccess.copyWith(
-        authorization: LocationAuthorization.permanentlyDenied,
-      );
-      await show(tester, requiredOnRoute: true);
-      expect(find.text('Allow location'), findsNothing);
-      await tester.tap(find.text('Open App Settings'));
+      final request = Completer<LocationAccessEntity>();
+      source.pendingRequest = request;
+      await show(tester, requiredOnRoute: true, platform: TargetPlatform.iOS);
+      expect(source.requests, 1);
+      expect(find.byType(AlertDialog), findsNothing);
+      activity.events.add(AppActivity.background);
+      await tester.pump();
+      source.access = permanentlyDeniedAccess;
+      request.complete(permanentlyDeniedAccess);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      activity.events.add(AppActivity.foreground);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(settingsOpened, 0);
+      await tester.tap(find.text('Go to Settings'));
       await tester.pumpAndSettle();
       expect(settingsOpened, 1);
+      expect(source.requests, 1);
+    },
+  );
+
+  testWidgets(
+    'An existing permanent denial offers Settings once without another request',
+    (tester) async {
+      source.access = permanentlyDeniedAccess;
+      await show(tester, requiredOnRoute: true);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      activity.events.add(AppActivity.background);
+      await tester.pump();
+      activity.events.add(AppActivity.foreground);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(source.requests, 0);
+      expect(settingsOpened, 0);
     },
   );
 
@@ -193,15 +278,18 @@ void main() {
     },
   );
 
-  testWidgets('Notice adapts to narrow width and large text', (tester) async {
+  testWidgets('Settings dialog adapts to narrow width and large text', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    source.access = permanentlyDeniedAccess;
     await show(tester, requiredOnRoute: true);
     expect(tester.takeException(), isNull);
-    expect(find.text('Open App Settings'), findsOneWidget);
+    expect(find.text('Go to Settings'), findsOneWidget);
   });
 }

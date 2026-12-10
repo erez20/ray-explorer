@@ -114,6 +114,28 @@ void main() {
     expect(cubit.state.status, AppLocationAccessStatus.granted);
   });
 
+  test(
+    'Acknowledging an older Settings effect preserves a newer one',
+    () async {
+      source.access = deniedAccess.copyWith(
+        authorization: LocationAuthorization.permanentlyDenied,
+      );
+      cubit.init();
+      await pumpEventQueue();
+
+      await cubit.requestLocation();
+      final first = cubit.state.effect!;
+      cubit.acknowledgeEffect(effectId: first.id);
+      expect(cubit.state.effect, isNull);
+
+      await cubit.requestLocation();
+      final second = cubit.state.effect!;
+      expect(second.id, isNot(first.id));
+      cubit.acknowledgeEffect(effectId: first.id);
+      expect(cubit.state.effect, second);
+    },
+  );
+
   test('Closing while a check is pending ignores the late response', () async {
     source.pendingCheck = Completer();
     cubit.init();

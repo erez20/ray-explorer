@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  static const controlBackground = Color(0xFF332B23);
+  // The map's land background under the beam shadow.
+  static const background = Color(0xFF686664);
   static const attributionText = Color(0xFF38210E);
   static const attributionBackground = Color(0xFFF6E8D1);
   static const primary = Color(0xFF98601B);

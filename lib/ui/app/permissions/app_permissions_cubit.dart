@@ -12,6 +12,7 @@ import 'package:ray_explorer/domain/use_cases/location_access/request_location_a
 import 'package:ray_explorer/domain/use_cases/location_access/watch_location_access_use_case.dart';
 
 import 'app_permissions_state.dart';
+import 'location_settings_effect.dart';
 
 class AppPermissionsCubit extends Cubit<AppPermissionsState> {
   final WatchAppActivityUseCase watchAppActivity;
@@ -22,6 +23,7 @@ class AppPermissionsCubit extends Cubit<AppPermissionsState> {
   StreamSubscription<Object?>? _activitySubscription;
   StreamSubscription<Object?>? _accessSubscription;
   bool _closing = false;
+  int _nextEffectId = 0;
 
   AppPermissionsCubit({
     required this.watchAppActivity,
@@ -89,18 +91,29 @@ class AppPermissionsCubit extends Cubit<AppPermissionsState> {
   }
 
   Future<void> requestLocation() async {
-    if (_closing ||
-        !state.foreground ||
-        !state.canRequest ||
-        state.requesting) {
+    if (_closing || !state.foreground || state.requesting) return;
+    if (state.status == AppLocationAccessStatus.permanentlyDenied) {
+      emit(state.copyWith(effect: LocationSettingsEffect(id: ++_nextEffectId)));
       return;
     }
+    if (state.status != AppLocationAccessStatus.denied) return;
     emit(state.copyWith(requesting: true));
+    LocationSettingsEffect? effect;
     try {
-      await requestLocationAccess.exec(const NoParams());
+      final response = await requestLocationAccess.exec(const NoParams());
+      if (response case Success(:final data)
+          when data.servicesEnabled &&
+              data.authorization == LocationAuthorization.permanentlyDenied) {
+        effect = LocationSettingsEffect(id: ++_nextEffectId);
+      }
     } finally {
-      if (!_closing) emit(state.copyWith(requesting: false));
+      if (!_closing) emit(state.copyWith(requesting: false, effect: effect));
     }
+  }
+
+  void acknowledgeEffect({required int effectId}) {
+    if (_closing || state.effect?.id != effectId) return;
+    emit(state.copyWith(clearEffect: true));
   }
 
   void settingsOpening() {

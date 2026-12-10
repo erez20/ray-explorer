@@ -6,8 +6,8 @@ class LocationAccessNoticeWidget extends StatelessWidget {
   final bool settingsFailed;
   final bool locationServicesDisabled;
   final String settingsLabel;
-  final VoidCallback? onAllowLocation;
-  final VoidCallback onOpenSettings;
+  final VoidCallback? onRequestLocation;
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onRetry;
 
   const LocationAccessNoticeWidget({
@@ -17,8 +17,8 @@ class LocationAccessNoticeWidget extends StatelessWidget {
     required this.settingsFailed,
     required this.locationServicesDisabled,
     required this.settingsLabel,
-    required this.onOpenSettings,
-    this.onAllowLocation,
+    this.onRequestLocation,
+    this.onOpenSettings,
     this.onRetry,
   });
 
@@ -43,15 +43,16 @@ class LocationAccessNoticeWidget extends StatelessWidget {
           Wrap(
             spacing: 8,
             children: [
-              if (onAllowLocation != null)
+              if (onRequestLocation != null)
                 TextButton(
-                  onPressed: busy ? null : onAllowLocation,
+                  onPressed: busy ? null : onRequestLocation,
                   child: const Text('Allow location'),
                 ),
-              TextButton(
-                onPressed: busy ? null : onOpenSettings,
-                child: Text(settingsLabel),
-              ),
+              if (onOpenSettings != null)
+                TextButton(
+                  onPressed: busy ? null : onOpenSettings,
+                  child: Text(settingsLabel),
+                ),
               if (onRetry != null)
                 TextButton(
                   onPressed: busy ? null : onRetry,

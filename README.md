@@ -45,18 +45,21 @@ true-north reference frame.
 
 ## Location access
 
-One app-root permission cubit checks access silently at startup and whenever the
-app returns to the foreground. Checks and explicit requests follow use cases →
+One app-root permission cubit checks access at startup and whenever the
+app returns to the foreground. Checks and requests follow use cases →
 `LocationAccessRepo` → the repository-owned permission source. A shared stream
 lets multiple screens observe the result without subscribing to another cubit.
-Approximate location is accepted. Only tapping **Allow location** opens a native
-permission request; resume checks never open a dialog.
+Approximate location is accepted.
 
-The root boundary in `MaterialApp.router.builder` shows nonblocking guidance,
-including **Open App Settings**, above routes and dialogs that require location.
-Future location-dependent routes opt in with
-`meta: {AppRouter.requiresLocationKey: true}`. Other routes remain accessible.
-Opening Settings is a UI action; access is checked again when the app resumes.
+When a route first needs location, the app requests it through the native
+permission prompt. On Android, it tries the native prompt once more if the
+first denial is still requestable. If the second denial is also requestable,
+the **Allow location** action lets the user try again.
+A permanent denial offers **Go to Settings**. On Android, this opens the app's
+settings page with guidance to find **Permissions → Location**. Users can
+dismiss the dialog and continue using the map.
+Location-dependent routes opt in with `meta: {AppRouter.requiresLocationKey: true}`.
+Access is checked again when the app resumes.
 On iOS, the app shortcut cannot directly open the global Location Services switch,
 so the notice explains its location under Privacy / Privacy & Security.
 
