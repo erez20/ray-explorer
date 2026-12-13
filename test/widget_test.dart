@@ -94,6 +94,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MapLibreMap), findsOneWidget);
     expect(find.text('Calibrate compass'), findsNothing);
+    expect(platform.camera.bearing, closeTo(90, .001));
+    expect(find.text('E · 090°'), findsOneWidget);
+    expect(motion.starts, 1);
+    expect(motion.stops, 0);
+
+    motion.events.add(math.pi);
+    await tester.pumpAndSettle();
+    expect(platform.camera.bearing, closeTo(121.5, .001));
     await disposeMap(tester: tester);
   });
 
@@ -125,12 +133,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Calibrate compass'), findsOneWidget);
 
+      await tester.runAsync(() => pumpEventQueue());
+      await tester.pumpAndSettle();
+      location.events.add(
+        const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => pumpEventQueue());
+      await tester.pumpAndSettle();
+      motion.events.add(math.pi);
+      await tester.pumpAndSettle();
+      expect(find.text('S · 180°'), findsOneWidget);
+
       await tester.tap(find.text('Calibration done'));
       await tester.pumpAndSettle();
       expect(
         tester.element(find.byType(MapLibreMap)).read<MapCubit>(),
         same(mapCubit),
       );
+      expect(platform.camera.bearing, closeTo(180, .001));
+      expect(find.text('S · 180°'), findsOneWidget);
       await disposeMap(tester: tester);
     },
   );

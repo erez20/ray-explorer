@@ -131,21 +131,28 @@ void main() {
   });
 
   test(
-    'Repository shares demand and reconnects after the last listener leaves',
+    'Repository replays the current reading only while the sensor is active',
     () async {
       expect(location.starts, 0);
       final first = repo.watchPosition().listen((_) {});
-      final second = repo.watchPosition().listen((_) {});
+      await pumpEventQueue();
+      location.events.add(fix);
+      await pumpEventQueue();
+      final sharedReadings = <DomainResponse<PositionEntity>>[];
+      final second = repo.watchPosition().listen(sharedReadings.add);
       await pumpEventQueue();
       expect(location.starts, 1);
+      expect(sharedReadings.single.data, fix);
       await first.cancel();
       expect(location.stops, 0);
       await second.cancel();
       await pumpEventQueue();
       expect(location.stops, 1);
-      final third = repo.watchPosition().listen((_) {});
+      final reconnectedReadings = <DomainResponse<PositionEntity>>[];
+      final third = repo.watchPosition().listen(reconnectedReadings.add);
       await pumpEventQueue();
       expect(location.starts, 2);
+      expect(reconnectedReadings, isEmpty);
       await third.cancel();
     },
   );
