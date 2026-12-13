@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' hide LocationSource;
 import 'package:ray_explorer/ui/widgets/map_canvas/map_viewport.dart';
 import 'package:latlong2/latlong.dart' as geo;
@@ -34,11 +35,14 @@ import 'package:ray_explorer/ui/widgets/scroll_surface/scroll_surface_widget.dar
 import 'package:ray_explorer/ui/widgets/sky_dial/sky_connector_painter.dart';
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late TestVectorMapPlatform platform;
   late MapLibrePlatform Function() previousMapFactory;
   late TestLocationSource location;
   late TestMotionSource motion;
   setUp(() async {
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
     previousMapFactory = MapLibrePlatform.createInstance;
@@ -55,6 +59,7 @@ void main() {
     getIt.registerFactory<MotionSource>(() => motion);
   });
   tearDown(() async {
+    binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
     MapLibrePlatform.createInstance = previousMapFactory;
     await getIt.reset();
     await location.events.close();
@@ -63,11 +68,77 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
 
-  testWidgets('Map keeps attribution visible before location arrives', (
+  testWidgets('Calibration opens first and confirmation opens the map', (
     tester,
   ) async {
     await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
+
+    expect(find.text('Calibrate compass'), findsOneWidget);
+    expect(find.text('SUN & MOON'), findsOneWidget);
+    final animation = tester.widget<RawLottie>(find.byType(RawLottie));
+    expect(animation.composition?.duration.inMilliseconds, closeTo(4000, 1));
+    expect(find.byType(MapLibreMap), findsNothing);
+
+    location.events.add(
+      const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
+    );
+    await tester.pumpAndSettle();
+    motion.events.add(math.pi / 2);
+    await tester.pumpAndSettle();
+    expect(find.text('E · 090°'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sun-connector')), findsOneWidget);
+    expect(find.byKey(const ValueKey('moon-connector')), findsOneWidget);
+
+    await tester.tap(find.text('Calibration done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MapLibreMap), findsOneWidget);
+    expect(find.text('Calibrate compass'), findsNothing);
+    await disposeMap(tester: tester);
+  });
+
+  testWidgets(
+    'Calibration returns on resume once confirmation is 30 seconds old',
+    (tester) async {
+      var now = DateTime.now();
+      await tester.pumpWidget(testApp(now: () => now));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Calibration done'));
+      await tester.pumpAndSettle();
+      final mapCubit = tester
+          .element(find.byType(MapLibreMap))
+          .read<MapCubit>();
+
+      now = now.add(const Duration(seconds: 29));
+      setAppLifecycle(state: AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      setAppLifecycle(state: AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Calibrate compass'), findsNothing);
+
+      now = now.add(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Calibrate compass'), findsNothing);
+      setAppLifecycle(state: AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      setAppLifecycle(state: AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Calibrate compass'), findsOneWidget);
+
+      await tester.tap(find.text('Calibration done'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(find.byType(MapLibreMap)).read<MapCubit>(),
+        same(mapCubit),
+      );
+      await disposeMap(tester: tester);
+    },
+  );
+
+  testWidgets('Map keeps attribution visible before location arrives', (
+    tester,
+  ) async {
+    await pumpMap(tester: tester);
     expect(find.text('© OpenStreetMap'), findsOneWidget);
     expect(find.text('Finding your location…'), findsNothing);
     expect(find.text('Finding position'), findsNothing);
@@ -77,8 +148,7 @@ void main() {
   testWidgets('App and instrument backgrounds match the shaded map land', (
     tester,
   ) async {
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
 
     final scaffold = tester.element(find.byType(Scaffold));
     final backing = tester.widget<ColoredBox>(
@@ -111,8 +181,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        await tester.pumpWidget(testApp());
-        await tester.pumpAndSettle();
+        await pumpMap(tester: tester);
         location.events.add(
           const PositionEntity(
             latitude: 32.112,
@@ -230,8 +299,7 @@ void main() {
   testWidgets(
     'Panel zoom controls replace map gestures and preserve zoom with heading',
     (tester) async {
-      await tester.pumpWidget(testApp());
-      await tester.pumpAndSettle();
+      await pumpMap(tester: tester);
       location.events.add(
         const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
       );
@@ -299,8 +367,7 @@ void main() {
   );
 
   testWidgets('Map lock leaves beam and zoom controls usable', (tester) async {
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
     final cubit = tester.element(find.byType(Slider)).read<MapCubit>();
     await tester.tap(find.byTooltip('Lock map'));
     await tester.pumpAndSettle();
@@ -326,8 +393,7 @@ void main() {
   testWidgets(
     'Locked map holds its pose and unlock catches up to live inputs',
     (tester) async {
-      await tester.pumpWidget(testApp());
-      await tester.pumpAndSettle();
+      await pumpMap(tester: tester);
       location.events.add(
         const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
       );
@@ -357,8 +423,7 @@ void main() {
   testWidgets('Lock before first fix keeps the fallback pose until unlocked', (
     tester,
   ) async {
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
     final held = platform.camera;
     await tester.tap(find.byIcon(Icons.lock_open_rounded));
     await tester.pumpAndSettle();
@@ -379,8 +444,7 @@ void main() {
   testWidgets(
     'Location service loss clears a frozen map and resumes on restoration',
     (tester) async {
-      await tester.pumpWidget(testApp());
-      await tester.pumpAndSettle();
+      await pumpMap(tester: tester);
       location.events.add(
         const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
       );
@@ -417,8 +481,7 @@ void main() {
   testWidgets('A late camera callback cannot move a lock without sensor data', (
     tester,
   ) async {
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
     final held = platform.camera;
     await tester.tap(find.byTooltip('Lock map'));
     await tester.pumpAndSettle();
@@ -452,8 +515,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
     location.events.add(
       const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
     );
@@ -474,8 +536,7 @@ void main() {
   testWidgets('Crossing north settles the camera without repeated updates', (
     tester,
   ) async {
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
     location.events.add(
       const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
     );
@@ -494,8 +555,7 @@ void main() {
   testWidgets('Covered map pauses sensors and resumes when uncovered', (
     tester,
   ) async {
-    await tester.pumpWidget(testApp());
-    await tester.pumpAndSettle();
+    await pumpMap(tester: tester);
     location.events.add(
       const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
     );
@@ -537,8 +597,7 @@ void main() {
   testWidgets(
     'Live beam follows map rotation and releases sensors in background',
     (tester) async {
-      await tester.pumpWidget(testApp());
-      await tester.pumpAndSettle();
+      await pumpMap(tester: tester);
       location.events.add(
         const PositionEntity(latitude: 32.112, longitude: 34.796, accuracy: 5),
       );
@@ -639,7 +698,14 @@ Future<void> disposeMap({required WidgetTester tester}) async {
   await tester.pumpAndSettle();
 }
 
-Widget testApp() => BlocProvider(
+Future<void> pumpMap({required WidgetTester tester}) async {
+  await tester.pumpWidget(testApp());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Calibration done'));
+  await tester.pumpAndSettle();
+}
+
+Widget testApp({DateTime Function() now = DateTime.now}) => BlocProvider(
   create: (_) => AppPermissionsCubit(
     watchAppActivity: getIt<WatchAppActivityUseCase>(),
     checkLocationAccess: getIt<CheckLocationAccessUseCase>(),
@@ -648,5 +714,8 @@ Widget testApp() => BlocProvider(
     watchLocationAccess: getIt<WatchLocationAccessUseCase>(),
   )..init(),
   lazy: false,
-  child: const RayExplorerApp(),
+  child: RayExplorerApp(
+    watchAppActivity: getIt<WatchAppActivityUseCase>(),
+    now: now,
+  ),
 );

@@ -22,7 +22,7 @@ Future<void> main() async {
         watchLocationAccess: getIt<WatchLocationAccessUseCase>(),
       )..init(),
       lazy: false,
-      child: const RayExplorerApp(),
+      child: RayExplorerApp(watchAppActivity: getIt<WatchAppActivityUseCase>()),
     ),
   );
 }

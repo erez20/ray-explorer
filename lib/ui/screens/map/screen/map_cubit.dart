@@ -12,7 +12,7 @@ import 'package:ray_explorer/domain/use_cases/base/no_params.dart';
 import 'package:ray_explorer/domain/use_cases/tracking/watch_heading_use_case.dart';
 import 'package:ray_explorer/domain/use_cases/tracking/watch_position_use_case.dart';
 import 'package:ray_explorer/ui/screens/map/ui_models/position_ui.dart';
-import 'package:ray_explorer/ui/screens/map/ui_models/sky_ui.dart';
+import 'package:ray_explorer/ui/ui_models/sky_ui.dart';
 import 'package:ray_explorer/domain/use_cases/sky/calculate_sky_use_case.dart';
 
 import 'map_state.dart';

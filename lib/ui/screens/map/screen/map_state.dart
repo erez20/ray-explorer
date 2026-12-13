@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:ray_explorer/ui/screens/map/ui_models/position_ui.dart';
-import 'package:ray_explorer/ui/screens/map/ui_models/sky_ui.dart';
+import 'package:ray_explorer/ui/ui_models/sky_ui.dart';
 import 'package:ray_explorer/ui/screens/map/ui_models/map_pose_ui.dart';
 
 enum LocationStatus {

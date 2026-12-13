@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ray_explorer/ui/screens/map/screen/map_cubit.dart';
 import 'package:ray_explorer/ui/screens/map/screen/map_state.dart';
-import 'package:ray_explorer/ui/screens/map/ui_models/sky_ui.dart';
+import 'package:ray_explorer/ui/ui_models/sky_ui.dart';
 import 'package:ray_explorer/ui/widgets/navigation_instruments/navigation_instruments_widget.dart';
 
 class MapInstrumentsBuilder extends StatelessWidget {
